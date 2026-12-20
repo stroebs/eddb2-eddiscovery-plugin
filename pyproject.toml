@@ -1,0 +1,13 @@
+[tool.ruff]
+line-length = 160
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["clipboard", "eddb2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["Plugins/eddb2"]

@@ -1,0 +1,12 @@
+ACTIONFILE V4
+
+ENABLED True
+
+INSTALL LongDescription="Links your commander to your eddb2.io account: trade tools that start from where you are, flight plans that follow you.\r\nNeeds Python 3.13 or later installed."
+INSTALL ShortDescription="eddb2"
+INSTALL Version=0.1.0.0
+INSTALL MinEDVersion=19.0.0.0
+INSTALL Location=Actions
+
+REM key, panel type, window title, settings name, description, icon, plugin folder
+INSTALL PlugInPanel=eddb2PanelStroebs,EDDiscovery.UserControls.UserControlZMQPanel,"eddb2",eddb2v1,"Links your commander to your eddb2.io account","eddb2.png","Plugins\eddb2"

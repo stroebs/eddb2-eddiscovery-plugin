@@ -1,0 +1,20 @@
+ACTIONFILE V4
+
+ENABLED True
+
+INSTALL LongDescription="eddb2 panel"
+INSTALL ShortDescription="eddb2 panel"
+INSTALL Version=0.1.0.0
+INSTALL MinEDVersion=19.0.0.0
+INSTALL Location=.
+
+EVENT onStartup, onStartup, "", Condition AlwaysTrue
+
+//*************************************************************
+// EDDiscovery needs this file. eddb2.py draws the panel itself.
+//*************************************************************
+PROGRAM onStartup
+
+rem nothing to do
+
+END PROGRAM
