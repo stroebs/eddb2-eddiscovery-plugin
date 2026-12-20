@@ -115,11 +115,12 @@ class Site:
                     self.answer(200, {"supported": site.supported})
                     return
                 site.live.append(dict(self.headers))
+                mine = len(site.live)
                 self.send_response(200)
                 self.end_headers()
                 try:
                     while True:
-                        while site.copies:
+                        while site.copies and mine == len(site.live):  # not a connection the plugin left
                             self.wfile.write(f"event: copy\ndata: {json.dumps(site.copies.pop(0))}\n\n".encode())
                         self.wfile.write(b"event: ping\ndata: {}\n\n")
                         self.wfile.flush()
