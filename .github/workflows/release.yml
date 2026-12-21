@@ -2,6 +2,9 @@
 # matches VERSION in Plugins/eddb2/eddb2.py and is on main, runs the tests, builds the
 # zip, attests where it was built, and creates the GitHub release with that
 # version's notes from CHANGELOG.md.
+#
+# A beta tag (v1.2.3-beta.1) may be on any branch, for trying a version before
+# it's merged; its release is always a pre-release.
 name: Release
 
 on:
@@ -40,9 +43,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="$(python scripts/build.py --version)"
-          if [ "$TAG" != "v$version" ]; then
+          if [ "${TAG%-beta.*}" != "v$version" ]; then
             echo "::error::tag $TAG doesn't match VERSION $version in Plugins/eddb2/eddb2.py"; exit 1
           fi
+          case "$TAG" in *-beta.*) exit 0 ;; esac
           git fetch --no-tags origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$TAG is not on main"; exit 1
@@ -56,6 +60,11 @@ jobs:
         run: |
           python scripts/build.py
           python scripts/build.py --notes > notes.md
+          case "$GITHUB_REF_NAME" in *-beta.*)
+            v="$(python scripts/build.py --version)"
+            mv "dist/eddb2-eddiscovery-plugin-$v.zip" "dist/eddb2-eddiscovery-plugin-${GITHUB_REF_NAME#v}.zip"
+            { echo "**Beta:** a test version, not yet merged into main."; echo; cat notes.md; } > notes.tmp && mv notes.tmp notes.md ;;
+          esac
           {
             echo
             echo "### Install"
@@ -73,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          case "$TAG" in v0.*) kind=--prerelease ;; *) kind=--latest ;; esac
+          case "$TAG" in *-beta.*|v0.*) kind=--prerelease ;; *) kind=--latest ;; esac
           gh release create "$TAG" dist/*.zip dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag "$kind" \
             --title "eddb2 EDDiscovery plugin ${TAG#v}" --notes-file notes.md
