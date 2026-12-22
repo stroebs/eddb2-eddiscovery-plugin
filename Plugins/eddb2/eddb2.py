@@ -506,7 +506,7 @@ class Plugin:
             events = [{k: v for k, v in e.items() if k not in SHIP_NAMES} for e in events]
         try:
             r = session.post(
-                f"{s['url']}/api/v1/edmc/events",
+                f"{s['url']}/api/v1/plugin/events",
                 headers={
                     "Authorization": f"Bearer {s['key']}",
                     "X-Eddb2-Copy": "1" if s["copy_next"] and trusted(s["url"]) else "0",
@@ -580,7 +580,7 @@ class Plugin:
         """Asks the site whether this version is supported. Without an answer
         it stays as it was: the site refuses unsupported versions anyway."""
         try:
-            r = requests.get(f"{self.settings['url']}/api/v1/edmc/plugin/check", headers={"User-Agent": AGENT}, timeout=10)
+            r = requests.get(f"{self.settings['url']}/api/v1/plugin/check", headers={"User-Agent": AGENT}, timeout=10)
             answer = r.json() if r.status_code == 200 else None
             if isinstance(answer, dict) and isinstance(answer.get("supported"), bool):
                 self.set_outdated(not answer["supported"])
@@ -626,7 +626,7 @@ class Plugin:
         with requests.Session() as session:
             session.headers.update({"User-Agent": AGENT, "Authorization": f"Bearer {key}"})
             with session.get(
-                f"{url}/api/v1/edmc/live",
+                f"{url}/api/v1/plugin/live",
                 # Uncompressed, so nothing on the way holds events back to compress them.
                 headers={
                     "Accept": "text/event-stream",
@@ -684,7 +684,7 @@ class Plugin:
             ok = clipboard.copy(text)
             self.say(f"copied from the site: {text}" if ok else "couldn't copy to the clipboard")
         try:
-            session.post(f"{url}/api/v1/edmc/copied", json={"id": copy_id, "ok": ok}, timeout=5)
+            session.post(f"{url}/api/v1/plugin/copied", json={"id": copy_id, "ok": ok}, timeout=5)
         except requests.RequestException as e:
             logger.info("couldn't tell the site about the copy: %s", e)
 

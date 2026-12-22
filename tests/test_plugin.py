@@ -111,7 +111,7 @@ class Site:
                 self.wfile.write(b)
 
             def do_GET(self) -> None:
-                if self.path == "/api/v1/edmc/plugin/check":
+                if self.path == "/api/v1/plugin/check":
                     self.answer(200, {"supported": site.supported})
                     return
                 site.live.append(dict(self.headers))
@@ -130,7 +130,7 @@ class Site:
 
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                if self.path == "/api/v1/edmc/copied":
+                if self.path == "/api/v1/plugin/copied":
                     site.copied.append(body)
                     self.answer(200, {})
                 elif self.headers["Authorization"] != "Bearer secret-key":
