@@ -48,6 +48,10 @@ VERSION = "0.1.0"
 AGENT = f"eddb2-edd/{VERSION}"
 DEFAULT_URL = "https://eddb2.io"
 RELEASES = "https://github.com/stroebs/eddb2-eddiscovery-plugin/releases"
+OTHER = "eddb2-edmc"  # the program this one stands by for
+OTHER_EVERY = 60  # seconds between asking whether it is connected
+STANDING_BY = "Standing by: EDMC is connected to eddb2"
+NOT_USED = "Not used: another program is your data source"
 CHECK_AGAIN = 3600  # seconds between asking whether an unsupported version is supported after all
 SILENCE = 300  # seconds without a word from EDDiscovery before taking it to be gone
 
@@ -244,6 +248,7 @@ class Plugin:
         self.link_changed = threading.Event()  # the settings changed, or the panel is closing
         self.stopping = False
         self.outdated = False  # the site no longer supports this version: do nothing
+        self.standing_by = False  # EDMC is connected: it reports, not this
         self.copied_at: list[float] = []  # when the last copies from the site came
         self.last_next: tuple | None = None  # the flight plan's next stop, as last copied
 
@@ -343,6 +348,9 @@ class Plugin:
     def changed(self) -> None:
         """The settings changed: connect again, and report afresh."""
         self.link_changed.set()
+        self.report_afresh()
+
+    def report_afresh(self) -> None:
         self.sent_place, self.sent_ship = {}, {}
         self.report()
 
@@ -422,7 +430,7 @@ class Plugin:
         self.queue.put({"cmdr": self.game.cmdr, "event": event})
 
     def pass_on(self, e: dict[str, Any]) -> None:
-        if self.game.beta or not self.game.cmdr or self.outdated:
+        if self.game.beta or not self.game.cmdr or self.outdated or self.standing_by:
             return
         s, ev = self.settings, e.get("event")
         if ev in MARKS and s["eddn"]:
@@ -440,7 +448,7 @@ class Plugin:
         """Where things stand, if eddb2 wasn't told yet: after starting in the
         middle of a session, or a change in the settings."""
         g = self.game
-        if g.beta or not g.cmdr or self.outdated:
+        if g.beta or not g.cmdr or self.outdated or self.standing_by:
             return
         if self.settings["ship"] and g.loadout and g.loadout != self.sent_ship:
             self.put(g.loadout)
@@ -494,7 +502,7 @@ class Plugin:
     def send(self, session: requests.Session, cmdr: str, events: list[dict[str, Any]]) -> bool:
         """Sends events to the site. False to try again later."""
         s = self.settings
-        if self.outdated:
+        if self.outdated or self.standing_by:
             return True
         if not s["key"]:
             self.status("No API key: create one on your eddb2 account page")
@@ -535,6 +543,9 @@ class Plugin:
         try:
             answer = r.json()
         except ValueError:
+            return True
+        if isinstance(answer, dict) and answer.get("used") is False:
+            self.status(NOT_USED)
             return True
         # Every address on the way, if the site redirected.
         self.follow_plan(answer, all(trusted(x.url) for x in [*r.history, r]))
@@ -588,6 +599,32 @@ class Plugin:
             logger.info("couldn't ask whether this version is supported: %s", e)
         return not self.outdated
 
+    def other_reports(self) -> bool:
+        """Whether EDMC is connected to the account, and so reports instead.
+        Not if the user chose a data source: eddb2 then picks. Without an
+        answer this one reports, as reporting twice does no harm."""
+        s = self.settings
+        try:
+            r = requests.get(f"{s['url']}/api/v1/plugin/status", headers={"User-Agent": AGENT, "Authorization": f"Bearer {s['key']}"}, timeout=10)
+            answer = r.json() if r.status_code == 200 else None
+        except (requests.RequestException, ValueError) as e:
+            logger.info("couldn't ask which programs are connected: %s", e)
+            return False
+        if not isinstance(answer, dict) or answer.get("source") or not isinstance(answer.get("programs"), list):
+            return False
+        return any(isinstance(p, dict) and p.get("app") == OTHER and p.get("connected") is True for p in answer["programs"])
+
+    def set_standing_by(self, standing_by: bool) -> None:
+        if standing_by == self.standing_by:
+            return
+        self.standing_by = standing_by
+        if standing_by:
+            self.say("standing by: EDMC is connected")
+            self.status(STANDING_BY)
+        else:
+            self.say("reporting again: EDMC is no longer connected")
+            self.ui.put(self.report_afresh)  # what happened meanwhile wasn't sent
+
     def link(self) -> None:
         """Runs in its own thread: stays connected to eddb2, so the site can
         show that the plugin runs, and takes what the user copies there."""
@@ -600,6 +637,10 @@ class Plugin:
             if not self.settings["key"]:
                 self.status("No API key: create one on your eddb2 account page")
                 self.link_changed.wait()
+                continue
+            self.set_standing_by(self.other_reports())
+            if self.standing_by:
+                self.link_changed.wait(OTHER_EVERY)
                 continue
             began = time.monotonic()
             try:
@@ -648,12 +689,17 @@ class Plugin:
                     self.status(f"Not connected: eddb2 answered {r.status_code}, trying again")
                     return None
                 self.status("Connected to eddb2")
+                asked = time.monotonic()
                 for event, data in sse(r):
                     # Checked with every event, so within 15 s of a change.
                     if self.stopping or self.link_changed.is_set():
                         return 0
                     if event == "copy":
                         self.copy_from_site(session, url, data)
+                    if time.monotonic() - asked >= OTHER_EVERY:
+                        asked = time.monotonic()
+                        if self.other_reports():
+                            return 0  # link() asks again, and stands by
         return 1  # the site ended it: a restart, or the hour is up
 
     def copy_from_site(self, session: requests.Session, url: str, data: str) -> None:

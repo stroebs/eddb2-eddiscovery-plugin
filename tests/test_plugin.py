@@ -97,6 +97,8 @@ class Site:
         self.live: list[dict[str, str]] = []
         self.supported = True
         self.next: Any = None
+        self.used = True
+        self.status: Any = {"programs": []}  # None: an error
         site = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -113,6 +115,9 @@ class Site:
             def do_GET(self) -> None:
                 if self.path == "/api/v1/plugin/check":
                     self.answer(200, {"supported": site.supported})
+                    return
+                if self.path == "/api/v1/plugin/status":
+                    self.answer(200 if site.status else 500, site.status)
                     return
                 site.live.append(dict(self.headers))
                 mine = len(site.live)
@@ -139,7 +144,7 @@ class Site:
                     self.answer(426, {})
                 else:
                     site.reports.append((dict(self.headers), body))
-                    self.answer(200, {"next": site.next})
+                    self.answer(200, {"next": site.next, "used": site.used})
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
@@ -414,6 +419,53 @@ def test_unsupported_version(start: Any, game: Game, site: Site, edd: FakeEdd) -
     game.login()
     time.sleep(1.5)
     assert not site.reports and not site.live
+
+
+EDMC = {"app": "eddb2-edmc", "connected": True}
+
+
+def test_stands_by_for_edmc(start: Any, game: Game, site: Site, edd: FakeEdd, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(eddb2, "OTHER_EVERY", 0.2)
+    site.status = {"programs": [EDMC], "source": None}
+    start()
+    wait(lambda: edd.controls["STATUS"] == eddb2.STANDING_BY)
+    game.login()
+    time.sleep(1.5)
+    assert not site.reports and not site.live
+    site.status = {"programs": [{**EDMC, "connected": False}], "source": None}  # EDMC closed
+    wait(lambda: site.live and site.named("Location") and site.named("Loadout"))
+    site.status = {"programs": [EDMC], "source": None}  # and started again
+    wait(lambda: edd.controls["STATUS"] == eddb2.STANDING_BY)
+    sent = len(site.reports)
+    game.write("FSDJump", StarSystem="Diso", SystemAddress=8)
+    time.sleep(1.5)
+    assert len(site.reports) == sent
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        {"programs": [EDMC], "source": "eddb2-edd"},
+        {"programs": [EDMC], "source": "eddb2-edmc"},  # eddb2 leaves the reports out itself
+        {"programs": [{**EDMC, "connected": False}]},
+        {"programs": [{"app": "ED-Outrider", "connected": True}, {"app": "eddb2-edd", "connected": True}]},
+        {"programs": "?"},
+        None,
+    ],
+)
+def test_does_not_stand_by(start: Any, game: Game, site: Site, status: Any) -> None:
+    site.status = status
+    start()
+    game.login()
+    wait(lambda: site.live and site.named("Location"))
+
+
+def test_says_when_reports_are_not_used(start: Any, game: Game, site: Site, edd: FakeEdd, copied: list[str]) -> None:
+    site.used, site.next = False, {"plan": 1, "system": "Diso", "station": ""}
+    start()
+    game.login()
+    wait(lambda: edd.controls["STATUS"] == eddb2.NOT_USED)
+    assert not copied
 
 
 def test_journal_waits_for_whole_lines(tmp_path: Path) -> None:

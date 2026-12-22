@@ -2,8 +2,9 @@
 
 Links [EDDiscovery](https://github.com/EDDiscovery/EDDiscovery) to an
 [eddb2.io](https://eddb2.io) account: current location, ship and flight plans.
-Use this or the [EDMC plugin](https://github.com/stroebs/eddb2-edmc-plugin), not
-both at once.
+While the [EDMC plugin](https://github.com/stroebs/eddb2-edmc-plugin) is connected
+to the same account, this one stands by and sends nothing, unless you chose a data
+source on eddb2.
 
 **Test version**: not yet tested in EDDiscovery itself.
 
