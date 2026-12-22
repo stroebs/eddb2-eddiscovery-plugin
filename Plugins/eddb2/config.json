@@ -1,0 +1,13 @@
+{
+  "Panel": {
+    "SupportTransparency": false,
+    "DefaultTransparent": false,
+    "Hidden": false
+  },
+  "Python": {
+    "ModulesCheck": "checkmodules.py",
+    "Modules": ["pyzmq", "requests"],
+    "Start": "eddb2.py",
+    "CreateNoWindow": true
+  }
+}
