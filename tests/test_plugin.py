@@ -410,7 +410,7 @@ def test_unsupported_version(start: Any, game: Game, site: Site, edd: FakeEdd) -
     site.supported = False
     start()
     wait(lambda: edd.visible.get("UPDATE"))
-    assert "no longer works" in edd.controls["STATUS"]
+    assert "no longer supported" in edd.controls["STATUS"]
     game.login()
     time.sleep(1.5)
     assert not site.reports and not site.live

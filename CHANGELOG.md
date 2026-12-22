@@ -1,13 +1,12 @@
 # Changelog
 
-Each release's notes. The release workflow publishes the section for the
-version in `Plugins/eddb2/eddb2.py` as the GitHub release notes.
+The release workflow publishes the section of the released version.
 
 ## 0.1.0 - 2026-12-20
 
-The first test version, with what the EDMC plugin does: your location, ship and
-plotted route for eddb2's trade tools and flight plans, copying the next stop,
-eddb2's copy buttons, and finding your EDDN messages (off by default). It sends
-a random ID instead of your commander's name unless you turn that on.
+First test version. Not yet tested in EDDiscovery itself.
 
-It hasn't been tried in EDDiscovery itself yet: please report what doesn't work.
+- Sends location, ship loadout and plotted route
+- Copies the next flight plan stop, and names copied on eddb2
+- Finds your EDDN messages (off by default)
+- Sends a random ID instead of the commander's name (names are opt-in)

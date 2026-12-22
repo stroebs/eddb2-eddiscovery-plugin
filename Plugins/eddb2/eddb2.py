@@ -221,13 +221,13 @@ class Game:
 class Plugin:
     # name, setting, what the panel says
     BOXES = (
-        ("CBNAME", "name", "Send my commander's name and my ships' names (otherwise eddb2 only gets a random ID)"),
-        ("CBPOSITION", "position", "Send my location (system, and station while docked), for the trade tools and flight plans"),
-        ("CBSHIP", "ship", "Send my ship's outfit, for cargo, jump range and landing pad"),
-        ("CBROUTE", "route", "Send the route I plot in the galaxy map (the systems only), for flight plans"),
-        ("CBEDDN", "eddn", "Find my EDDN messages: let eddb2 match when and where EDDiscovery sent to EDDN"),
-        ("CBNEXT", "copy_next", "While flying a flight plan, copy the next stop's system to the clipboard (needs my location)"),
-        ("CBCOPIES", "take_copies", "Let eddb2's copy buttons copy to this computer (once you turn that on in your eddb2 account)"),
+        ("CBNAME", "name", "Send commander and ship names (off: random ID only)"),
+        ("CBPOSITION", "position", "Send location (system and docked station)"),
+        ("CBSHIP", "ship", "Send ship loadout"),
+        ("CBROUTE", "route", "Send plotted route (systems only)"),
+        ("CBEDDN", "eddn", "Find my EDDN messages (sends time and place of EDDN uploads)"),
+        ("CBNEXT", "copy_next", "Copy the next flight plan stop (needs location)"),
+        ("CBCOPIES", "take_copies", "Let eddb2's copy buttons copy to this computer (enable in your eddb2 account first)"),
     )
 
     def __init__(self, edd: Edd, settings: Settings) -> None:
@@ -261,22 +261,22 @@ class Plugin:
         self.edd.send("uivisible", control="UPDATE", state=False)
         y += 28
         add("LKEY", "Label", "API key", 8, 100)
-        add("KEY", "TextBox", "", 112, 380, "From your account page on eddb2. Paste it and press Save; it isn't shown again")
+        add("KEY", "TextBox", "", 112, 380, "From your eddb2 account page")
         add("HASKEY", "Label", self.key_text(), 500, 270)
         y += 26
         add("LURL", "Label", "Site", 8, 100)
-        add("URL", "TextBox", s["url"].replace('"', ""), 112, 380, "https://eddb2.io unless you run your own copy")
+        add("URL", "TextBox", s["url"].replace('"', ""), 112, 380, "Default: https://eddb2.io")
         y += 26
         add("LID", "Label", "Commander ID", 8, 100)
-        add("ID", "TextBox", "", 112, 380, "To use EDMC or another computer too, use the same ID there so eddb2 sees one commander")
-        add("SAVE", "Button", "Save", 500, 80, "Save the key, site and commander ID")
-        add("ACCOUNT", "Button", "My eddb2 account", 588, 140, "Open your account page in the browser")
+        add("ID", "TextBox", "", 112, 380, "Use the same ID in EDMC and on other computers")
+        add("SAVE", "Button", "Save", 500, 80, "Save key, site and commander ID")
+        add("ACCOUNT", "Button", "My eddb2 account", 588, 140, "Open in browser")
         y += 32
         for name, setting, text in self.BOXES:
             add(name, "CheckBox", text, 8, 760, "", f",{int(s[setting])}")
             y += 22
         y += 6
-        add("LOG", "RichTextBox", "", 8, 760, "What the plugin did", h=140)
+        add("LOG", "RichTextBox", "", 8, 760, "Log", h=140)
 
     def key_text(self) -> str:
         key = self.settings["key"]
@@ -284,7 +284,7 @@ class Plugin:
 
     def status(self, text: str) -> None:
         if self.outdated:
-            text = f"Version {VERSION} no longer works with eddb2. Please update it."
+            text = f"Version {VERSION} is no longer supported. Update the plugin."
         self.ui.put(lambda: self.edd.send("uiset", control="STATUS", value=text))
 
     def say(self, text: str) -> None:
@@ -322,7 +322,7 @@ class Plugin:
             if url == self.settings["url"]:
                 return
             if not trusted(url):
-                self.say("the site's address must start with https://")
+                self.say("site must start with https://")
                 self.edd.send("uiset", control="URL", value=self.settings["url"])
                 return
             self.settings.set("url", url)
@@ -333,7 +333,7 @@ class Plugin:
                 self.say("commander ID saved")
                 self.changed()
             else:
-                self.say("a commander ID is 16 hexadecimal digits; keeping the old one")
+                self.say("commander ID must be 16 hexadecimal digits; not changed")
             self.show_id()
 
     def show_id(self) -> None:
@@ -497,7 +497,7 @@ class Plugin:
         if self.outdated:
             return True
         if not s["key"]:
-            self.status("No API key: create one on your eddb2 account page and save it here")
+            self.status("No API key: create one on your eddb2 account page")
             return True
         who = {"cmdr_id": s.cmdr_id(cmdr)}
         if s["name"]:
@@ -517,10 +517,10 @@ class Plugin:
             )
         except requests.RequestException as e:
             logger.info("couldn't reach the site: %s", e)
-            self.status("Can't reach eddb2, will try again")
+            self.status("Can't reach eddb2, retrying")
             return False
         if r.status_code == 401:
-            self.status("eddb2 didn't accept the API key")
+            self.status("API key rejected")
             return True
         if r.status_code == 426:
             self.set_outdated(True)
@@ -529,7 +529,7 @@ class Plugin:
         if not r.ok:
             logger.warning("the site answered %d: %s", r.status_code, r.text[:200])
             again = r.status_code >= 500 or r.status_code == 429
-            self.status(f"eddb2 answered {r.status_code}" + (", will try again" if again else ""))
+            self.status(f"eddb2 answered {r.status_code}" + (", retrying" if again else ""))
             return not again
         self.say("sent " + ", ".join(sorted({str(e.get("event")) for e in events})))
         try:
@@ -598,7 +598,7 @@ class Plugin:
                 self.link_changed.wait(CHECK_AGAIN)
                 continue
             if not self.settings["key"]:
-                self.status("No API key: create one on your eddb2 account page and save it here")
+                self.status("No API key: create one on your eddb2 account page")
                 self.link_changed.wait()
                 continue
             began = time.monotonic()
@@ -606,7 +606,7 @@ class Plugin:
                 wait = self.link_once()
             except requests.RequestException as e:
                 logger.info("the connection was lost: %s", e)
-                self.status("Not connected to eddb2, trying again")
+                self.status("Not connected, retrying")
                 wait = None
             except Exception:
                 logger.exception("the connection failed")
@@ -638,7 +638,7 @@ class Plugin:
                 timeout=(15, LINK_QUIET),
             ) as r:
                 if r.status_code == 401:
-                    self.status("eddb2 didn't accept the API key")
+                    self.status("API key rejected")
                     return 600
                 if r.status_code == 426:
                     self.set_outdated(True)
@@ -674,9 +674,9 @@ class Plugin:
         if self.outdated or not self.settings["take_copies"]:
             self.say("refused a copy from the site: turned off")
         elif not trusted(url):
-            self.say("refused a copy from the site: it isn't using https")
+            self.say("refused a copy from the site: not https")
         elif not copyable(text):
-            self.say("refused a copy from the site: it doesn't look like a system or station name")
+            self.say("refused a copy from the site: not a system or station name")
         elif len(self.copied_at) >= most:
             self.say(f"refused a copy from the site: more than {most} in {seconds:.0f} seconds")
         else:
